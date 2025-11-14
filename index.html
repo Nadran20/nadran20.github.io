@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Fish Aquarium - Three.js</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+            background: linear-gradient(to bottom, #001f3f, #003d5c);
+        }
+
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+        }
+
+        #info {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: white;
+            background: rgba(0, 0, 0, 0.6);
+            padding: 20px;
+            border-radius: 10px;
+            backdrop-filter: blur(10px);
+            font-size: 14px;
+            max-width: 300px;
+            z-index: 10;
+        }
+
+        #info h1 {
+            font-size: 24px;
+            margin-bottom: 10px;
+            color: #4fc3f7;
+        }
+
+        #info p {
+            line-height: 1.6;
+            color: #b3e5fc;
+        }
+
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-size: 24px;
+            text-align: center;
+        }
+
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="loading">Loading Aquarium... 🐠</div>
+    
+    <div id="info">
+        <h1>🐠 3D Aquarium</h1>
+        <p>Watch the colorful fish swim around in this interactive 3D scene.</p>
+        <p style="margin-top: 10px; font-size: 12px;">Click and drag to rotate • Scroll to zoom</p>
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // Scene setup
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x001a33);
+        scene.fog = new THREE.FogExp2(0x001a33, 0.02);
+
+        // Camera setup
+        const camera = new THREE.PerspectiveCamera(
+            75,
+            window.innerWidth / window.innerHeight,
+            0.1,
+            1000
+        );
+        camera.position.set(0, 5, 25);
+
+        // Renderer setup
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+        // Controls
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.maxDistance = 50;
+        controls.minDistance = 5;
+
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0x4fc3f7, 0.4);
+        scene.add(ambientLight);
+
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        directionalLight.position.set(10, 20, 10);
+        directionalLight.castShadow = true;
+        directionalLight.shadow.camera.left = -30;
+        directionalLight.shadow.camera.right = 30;
+        directionalLight.shadow.camera.top = 30;
+        directionalLight.shadow.camera.bottom = -30;
+        scene.add(directionalLight);
+
+        // Add point lights for underwater effect
+        const pointLight1 = new THREE.PointLight(0x00bfff, 1, 50);
+        pointLight1.position.set(-10, 10, -10);
+        scene.add(pointLight1);
+
+        const pointLight2 = new THREE.PointLight(0x1e90ff, 1, 50);
+        pointLight2.position.set(10, 10, 10);
+        scene.add(pointLight2);
+
+        // Create fish class
+        class Fish {
+            constructor(color, size = 1) {
+                this.mesh = new THREE.Group();
+                
+                // Fish body (ellipsoid)
+                const bodyGeometry = new THREE.SphereGeometry(0.5 * size, 16, 16);
+                bodyGeometry.scale(1.5, 1, 1);
+                const bodyMaterial = new THREE.MeshPhongMaterial({
+                    color: color,
+                    shininess: 100,
+                    specular: 0x444444
+                });
+                const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
+                body.castShadow = true;
+                this.mesh.add(body);
+
+                // Fish tail
+                const tailGeometry = new THREE.ConeGeometry(0.3 * size, 0.6 * size, 3);
+                tailGeometry.rotateZ(Math.PI / 2);
+                const tail = new THREE.Mesh(tailGeometry, bodyMaterial);
+                tail.position.x = -0.8 * size;
+                tail.castShadow = true;
+                this.mesh.add(tail);
+                this.tail = tail;
+
+                // Fish fins (top)
+                const finGeometry = new THREE.ConeGeometry(0.15 * size, 0.4 * size, 3);
+                const topFin = new THREE.Mesh(finGeometry, bodyMaterial);
+                topFin.position.set(0, 0.5 * size, 0);
+                topFin.rotation.x = -Math.PI / 6;
+                this.mesh.add(topFin);
+
+                // Side fins
+                const sideFin1 = new THREE.Mesh(
+                    new THREE.ConeGeometry(0.1 * size, 0.3 * size, 3),
+                    bodyMaterial
+                );
+                sideFin1.position.set(0.2 * size, -0.1 * size, 0.4 * size);
+                sideFin1.rotation.set(0, 0, Math.PI / 4);
+                this.mesh.add(sideFin1);
+                this.sideFin1 = sideFin1;
+
+                const sideFin2 = sideFin1.clone();
+                sideFin2.position.z = -0.4 * size;
+                this.mesh.add(sideFin2);
+                this.sideFin2 = sideFin2;
+
+                // Eyes
+                const eyeGeometry = new THREE.SphereGeometry(0.08 * size, 8, 8);
+                const eyeMaterial = new THREE.MeshPhongMaterial({ color: 0x000000 });
+                
+                const eye1 = new THREE.Mesh(eyeGeometry, eyeMaterial);
+                eye1.position.set(0.5 * size, 0.15 * size, 0.25 * size);
+                this.mesh.add(eye1);
+
+                const eye2 = eye1.clone();
+                eye2.position.z = -0.25 * size;
+                this.mesh.add(eye2);
+
+                // Animation properties
+                this.speed = 0.5 + Math.random() * 1.5;
+                this.radius = 5 + Math.random() * 10;
+                this.angle = Math.random() * Math.PI * 2;
+                this.verticalAngle = Math.random() * Math.PI * 2;
+                this.verticalRadius = 2 + Math.random() * 3;
+                this.tailSwing = 0;
+                this.finSwing = 0;
+            }
+
+            update(deltaTime) {
+                // Circular swimming motion
+                this.angle += this.speed * deltaTime * 0.2;
+                this.verticalAngle += this.speed * deltaTime * 0.3;
+
+                const x = Math.cos(this.angle) * this.radius;
+                const z = Math.sin(this.angle) * this.radius;
+                const y = Math.sin(this.verticalAngle) * this.verticalRadius;
+
+                this.mesh.position.set(x, y, z);
+
+                // Make fish look in the direction it's swimming
+                const lookAtX = Math.cos(this.angle + 0.1) * this.radius;
+                const lookAtZ = Math.sin(this.angle + 0.1) * this.radius;
+                this.mesh.lookAt(lookAtX, y, lookAtZ);
+
+                // Animate tail
+                this.tailSwing += deltaTime * 10;
+                this.tail.rotation.y = Math.sin(this.tailSwing) * 0.3;
+
+                // Animate fins
+                this.finSwing += deltaTime * 8;
+                this.sideFin1.rotation.x = Math.sin(this.finSwing) * 0.2;
+                this.sideFin2.rotation.x = Math.sin(this.finSwing + Math.PI) * 0.2;
+            }
+        }
+
+        // Create multiple fish with different colors
+        const fishColors = [
+            0xff6b35, // Orange
+            0xf7931e, // Yellow-Orange
+            0xffd700, // Gold
+            0x00bfff, // Deep Sky Blue
+            0xff1493, // Deep Pink
+            0x9370db, // Medium Purple
+            0x20b2aa, // Light Sea Green
+            0xff69b4, // Hot Pink
+            0x00fa9a, // Medium Spring Green
+            0xffa500  // Orange
+        ];
+
+        const fishes = [];
+        for (let i = 0; i < 15; i++) {
+            const color = fishColors[Math.floor(Math.random() * fishColors.length)];
+            const size = 0.8 + Math.random() * 0.6;
+            const fish = new Fish(color, size);
+            scene.add(fish.mesh);
+            fishes.push(fish);
+        }
+
+        // Add underwater particles (bubbles)
+        const bubbleGeometry = new THREE.SphereGeometry(0.1, 8, 8);
+        const bubbleMaterial = new THREE.MeshPhongMaterial({
+            color: 0xffffff,
+            transparent: true,
+            opacity: 0.3,
+            shininess: 100
+        });
+
+        const bubbles = [];
+        for (let i = 0; i < 30; i++) {
+            const bubble = new THREE.Mesh(bubbleGeometry, bubbleMaterial);
+            bubble.position.set(
+                (Math.random() - 0.5) * 40,
+                (Math.random() - 0.5) * 30,
+                (Math.random() - 0.5) * 40
+            );
+            bubble.userData.speed = 0.5 + Math.random() * 1;
+            scene.add(bubble);
+            bubbles.push(bubble);
+        }
+
+        // Add seaweed/plants
+        function createSeaweed(x, z) {
+            const group = new THREE.Group();
+            const segments = 5 + Math.floor(Math.random() * 3);
+            const colors = [0x2e7d32, 0x388e3c, 0x43a047];
+            const color = colors[Math.floor(Math.random() * colors.length)];
+
+            for (let i = 0; i < segments; i++) {
+                const geometry = new THREE.CylinderGeometry(0.1, 0.15, 1.5, 6);
+                const material = new THREE.MeshPhongMaterial({ color: color });
+                const segment = new THREE.Mesh(geometry, material);
+                segment.position.y = i * 1.3;
+                segment.rotation.z = Math.sin(i * 0.5) * 0.2;
+                group.add(segment);
+            }
+
+            group.position.set(x, -12, z);
+            return group;
+        }
+
+        for (let i = 0; i < 20; i++) {
+            const x = (Math.random() - 0.5) * 50;
+            const z = (Math.random() - 0.5) * 50;
+            scene.add(createSeaweed(x, z));
+        }
+
+        // Ocean floor
+        const floorGeometry = new THREE.PlaneGeometry(100, 100, 20, 20);
+        const floorMaterial = new THREE.MeshPhongMaterial({
+            color: 0x1a3a4a,
+            side: THREE.DoubleSide
+        });
+        const floor = new THREE.Mesh(floorGeometry, floorMaterial);
+        floor.rotation.x = -Math.PI / 2;
+        floor.position.y = -15;
+        floor.receiveShadow = true;
+        
+        // Add some randomness to floor vertices for ocean floor effect
+        const positions = floorGeometry.attributes.position;
+        for (let i = 0; i < positions.count; i++) {
+            positions.setY(i, Math.random() * 2);
+        }
+        floorGeometry.computeVertexNormals();
+        
+        scene.add(floor);
+
+        // Hide loading screen
+        document.getElementById('loading').classList.add('hidden');
+
+        // Animation loop
+        const clock = new THREE.Clock();
+        
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            const deltaTime = clock.getDelta();
+
+            // Update fish
+            fishes.forEach(fish => fish.update(deltaTime));
+
+            // Update bubbles
+            bubbles.forEach(bubble => {
+                bubble.position.y += bubble.userData.speed * deltaTime;
+                if (bubble.position.y > 15) {
+                    bubble.position.y = -15;
+                }
+                // Slight horizontal movement
+                bubble.position.x += Math.sin(bubble.position.y * 0.5) * 0.01;
+            });
+
+            // Animate lights for underwater effect
+            pointLight1.intensity = 0.8 + Math.sin(Date.now() * 0.001) * 0.2;
+            pointLight2.intensity = 0.8 + Math.cos(Date.now() * 0.0015) * 0.2;
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Start animation
+        animate();
+    </script>
+</body>
+</html>
+
